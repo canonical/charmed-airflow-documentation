@@ -6,6 +6,7 @@
 .. _Canonical Identity Platform: https://canonical-identity.readthedocs-hosted.com/
 .. _Canonical Identity Platform tutorial: https://canonical-identity.readthedocs-hosted.com/tutorial/canonical-identity-platform/
 .. _Canonical K8s load balancer: https://documentation.ubuntu.com/canonical-kubernetes/latest/snap/howto/networking/default-loadbalancer
+.. _Canonical Observability Stack: https://charmhub.io/topics/canonical-observability-stack
 .. _Canonical Sphinx: https://github.com/canonical/canonical-sphinx
 .. _Charm Store: https://charmhub.io
 .. _Fernet key: https://airflow.apache.org/docs/apache-airflow/stable/security/secrets/fernet.html
@@ -25,6 +26,7 @@
 .. _Juju integrations: https://documentation.ubuntu.com/juju/3.6/reference/relation/
 .. _Juju Terraform Provider: https://registry.terraform.io/providers/juju/juju/latest/docs
 .. _Kubernetes charm: https://documentation.ubuntu.com/juju/3.6/explanation/charms-vs-kubernetes-operators/
+.. _OpenTelemetry Collector K8s: https://charmhub.io/opentelemetry-collector-k8s
 .. _PostgreSQL: https://charmhub.io/postgresql-k8s
 .. _Terraform: https://www.terraform.io/
 .. _Terraform CLI: https://developer.hashicorp.com/terraform/install
