@@ -1,12 +1,22 @@
 Logging and monitoring
 ======================
 
-Charmed Airflow emits structured JSON security events from its Juju charms. These events are written to the normal charm log stream. This page describes the events currently implemented and their operational limits; it does not imply that every event in the Canonical SSDLC vocabulary is available.
+Charmed Airflow emits structured JSON security events from its Juju charms, following
+the `OWASP Application Logging Vocabulary
+<https://cheatsheetseries.owasp.org/cheatsheets/Logging_Vocabulary_Cheat_Sheet.html>`_.
+Events are written to the normal charm log stream and cover administrative changes to
+security-relevant configuration and credentials, and the lifecycle of the Airflow
+services managed by the charms.
+
+User authentication, token lifecycle, request-level authorisation, and user account
+events are handled by Airflow and the Canonical Identity Platform, not by the charms.
 
 Log schema
------------
+----------
 
-Each security event is a single-line JSON object with these fields:
+Each security event is a single-line JSON object:
+
+.. _logging-schema-example:
 
 .. code-block:: json
 
@@ -24,231 +34,361 @@ Each security event is a single-line JSON object with these fields:
      }
    }
 
-The logger emits the OWASP event under the ``owasp_event`` key in an OTLP-compatible
-JSON record. ``datetime`` is UTC with an explicit offset. ``appid`` identifies the
-product component, while ``event`` contains the event type and schema parameters.
-``actor`` and ``target`` provide context, and ``data`` carries supplementary
-product-specific metadata. The action is encoded in the ``event`` identifier;
-severity is represented by ``level`` rather than a separate outcome field. Secret
-values, API keys, JWT signing keys, OAuth client secrets, and bearer tokens are
-never logged.
+Key fields
+~~~~~~~~~~
 
-Events to be logged
--------------------
+* **datetime**: UTC timestamp with an explicit offset.
+* **type**: always ``security``.
+* **appid**: the component that emitted the event (see :ref:`logging-components`).
+* **event**: the event type and its parameters, in the form
+  ``<event_type>:<param>[,<param>]``. The action is encoded here; there is no
+  separate outcome field.
+* **level**: event severity. All events on this page are emitted at ``WARN``.
+* **actor**: who or what caused the event. Charm hooks cannot identify the human
+  who ran a Juju command, so administrative events use ``unattributed`` and point
+  to the relevant audit log in ``data.actor_attribution``.
+* **target**: the application or service affected.
+* **description**: a human-readable summary.
+* **data**: supplementary, event-specific metadata.
 
-Each event below names the component responsible for emitting it, or explains why
-it is not emitted by the charm-managed layer. Runtime-owned events must be
-instrumented in Airflow or the identity provider before they can be considered
-covered by this product.
+Events identify settings and secrets by name or ID. Secret values, API
+keys, JWT signing keys, Fernet keys, OAuth client secrets, and bearer tokens are not
+logged.
 
-The status column describes current **charm-layer** coverage. A red cross means
-the event is not emitted by a charm; it does not necessarily mean the event is
-inapplicable to the Airflow product.
+.. _logging-components:
 
-.. list-table:: Event coverage overview
+Emitting components
+~~~~~~~~~~~~~~~~~~~
+
+.. list-table::
    :header-rows: 1
-   :widths: 12 28 60
+   :widths: 35 65
+
+   * - ``appid``
+     - Emitted events
+   * - ``airflow.coordinator``
+     - ``authz_admin``
+   * - ``airflow.provider-configurator``
+     - ``authz_admin``, ``input_validation_discrete_fail``, ``sys_*`` (for ``git-sync``)
+   * - ``airflow.api-server``
+     - ``sys_*``
+   * - ``airflow.scheduler``
+     - ``sys_*``
+   * - ``airflow.dag-processor``
+     - ``sys_*``
+   * - ``airflow.triggerer``
+     - ``sys_*``
+
+Security event types
+--------------------
+
+.. list-table:: Event overview
+   :header-rows: 1
+   :widths: 15 30 55
 
    * - Category
      - Event
-     - Charm-layer coverage / owner
-   * - [AUTHN]
-     - Successful Login
-     - ❌ Kratos validates user credentials; the Identity Platform owns the login event; emission is not verified here.
-   * - [AUTHN]
-     - Failed Login
-     - ❌ Kratos rejects user credentials; the Identity Platform owns the failure event; emission is not verified here.
-   * - [AUTHN]
-     - Account Lockout
-     - ❌ Not available: neither the Airflow charms nor Kratos implement account lockout.
-   * - [AUTHN]
-     - Password Changed
-     - ❌ Kratos/Identity Platform owns user password changes; emission is not verified here. Machine signing-key, fernet-key, and client-secret rotations use [AUTHZ] administrative events instead.
-   * - [AUTHN]
-     - Token Created
-     - ❌ Hydra owns OAuth access-token issuance; emission is not verified here. Airflow API JWTs, if issued by Airflow, belong to its API auth manager. Signing-key creation is not token creation.
-   * - [AUTHN]
-     - Token Revoked
-     - ❌ Hydra owns OAuth token revocation; emission is not verified here. Airflow's API auth manager owns any Airflow-issued API JWTs.
-   * - [AUTHN]
-     - Token Reused
-     - ❌ Hydra checks OAuth tokens; the component validating a rejected, revoked, or replayed token should emit this event; emission is not verified here.
-   * - [AUTHN]
-     - Token Deleted
-     - ❌ Hydra owns OAuth token records; emission is not verified here. Airflow's API auth manager owns any Airflow-issued API JWT records.
-   * - [AUTHZ]
-     - Unauthorized Access Attempt
-     - ❌ Airflow's authorization layer owns request-level denials; charm hooks do not evaluate per-request permissions.
+     - When it is logged
    * - [AUTHZ]
      - Administrative Activity
-     - ✅ Coordinator logs observed security-policy changes and rotations of the API signing keys, the fernet key, and the Hydra client secret; Provider Configurator logs successfully published configuration changes. Airflow UI/API admin actions require runtime instrumentation.
+     - A security-relevant configuration or credential changes.
+   * - [INPUT]
+     - Input Validation Failure
+     - A prohibited provider configuration key is dropped by the denylist.
    * - [SYS]
      - System Startup
-     - ✅ Core workload charms and Provider Configurator observe Pebble stopped-to-running transitions.
+     - A Pebble-managed service transitions from stopped to running.
    * - [SYS]
      - System Shutdown
-     - ✅ Core workload charms and Provider Configurator log successful charm-requested stops of running services.
+     - A charm stops a running service.
    * - [SYS]
      - System Restart
-     - ✅ Core workload charms and Provider Configurator log successful charm-requested restarts.
+     - A charm restarts a service after a configuration change.
    * - [SYS]
      - System Crash
-     - ✅ Limited: logged for a failed Pebble operation followed by Pebble ``ERROR`` status.
-   * - [SYS]
-     - System Monitoring Disabled
-     - ❌ Charms expose no operation that disables security monitoring.
-   * - [USER]
-     - User Created
-     - ❌ Not applicable to the charm-managed layer. Airflow FAB/IdP owns creation if OAuth registration is enabled.
-   * - [USER]
-     - User Updated
-     - ❌ Not applicable to the charm-managed layer. Airflow/IdP owns user updates if supported.
+     - A Pebble operation fails and Pebble reports the service as ``ERROR``.
 
-Authentication-related events [AUTHN]
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Authorisation events [AUTHZ]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-* **Successful Login** (``authn_login_success``): Kratos/Identity Platform is responsible
-  for this event because it validates user credentials. Airflow charms do not observe
-  individual login requests, so the charm layer does not emit this event. Emission by
-  Kratos in this deployment is not verified.
-* **Failed Login** (``authn_login_fail``): Kratos/Identity Platform is responsible for
-  this event when credential validation fails. Airflow charms do not observe individual
-  failures. Emission by Kratos in this deployment is not verified.
-* **Account Lockout** (``authn_login_lock``): **Not available** in the current
-  deployment; neither the Airflow charms nor Kratos implement account lockout.
-* **Password Changed** (``authn_password_change``): Kratos/Identity Platform is
-  responsible for this event when a user password changes. Machine signing-key,
-  fernet-key, and client-secret rotations are logged instead as coordinator
-  ``authz_admin`` actions, not as user password changes. Emission by Kratos in this
-  deployment is not verified.
-* **Token Created** (``authn_token_created``): Hydra is responsible for this event when
-  it issues an OAuth access token. If Airflow's API auth manager separately issues API
-  JWTs, it owns those events. The coordinator's ``secret-key`` and ``jwt-secret`` are
-  signing keys, not access tokens, so their creation does not trigger this event.
-  Emission by Hydra in this deployment is not verified.
-* **Token Revoked** (``authn_token_revoked``): Hydra is responsible for this event when
-  it revokes an OAuth token it manages; Airflow's API auth manager owns revocation
-  events for any Airflow-issued API JWTs. Emission by Hydra in this deployment is not
-  verified.
-* **Token Reused** (``authn_token_reuse``): Hydra is responsible for this event when its
-  token checks detect a revoked, expired, or replayed OAuth token. Airflow's API auth
-  manager owns equivalent events for tokens it validates. Charm hooks do not validate
-  request tokens. Emission by Hydra in this deployment is not verified.
-* **Token Deleted** (``authn_token_delete``): Hydra is responsible for this event when an
-  OAuth token record it owns is deleted. Airflow's API auth manager owns deletion events
-  for any Airflow-issued token records. Juju signing-secret revisions are not token
-  records. Emission by Hydra in this deployment is not verified.
+authz_admin
+^^^^^^^^^^^
 
-Authorization-related events [AUTHZ]
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Logged when a security-relevant configuration or credential change is observed.
 
-* **Unauthorized Access Attempt** (``authz_fail``): emitted by Airflow's
-  authorization layer when an authenticated request is denied. Charm hooks do not
-  evaluate per-request roles or permissions, so request-level ``authz_fail`` is not
-  currently emitted by Airflow charms. When the Provider Configurator's Layer 2
-  denylist drops a prohibited provider setting, it is logged as invalid input
-  rather than an access attempt: ``input_validation_discrete_fail:<config-key>,unattributed``
-  at ``WARN``. Repeated identical denied-key sets are deduplicated.
-* **Administrative Activity** (``authz_admin``): the coordinator emits these
-  actions:
+**Format**: ``authz_admin:unattributed,<action>``
 
-  * ``update_security_config``: a security-related charm option changed (user
-    registration, IdP group-to-role mappings, or OAuth authorization). Only the names
-    of the changed options are logged.
-  * ``rotate_signing_key``: the revision of the coordinator-owned API signing-key
-    secret changed.
-  * ``rotate_fernet_key``: the ``fernet_key_secret`` option now points to a
-    different secret (``observed_via: charm_config``), or a new revision of the
-    configured secret was received (``observed_via: juju_secret_changed``).
-  * ``update_client_secret``: the Hydra OAuth client ID or client secret published
-    on the ``oauth`` relation changed (``observed_via: oauth_relation_data``), or a
-    new revision of that secret was received (``observed_via: juju_secret_changed``).
+The coordinator (``airflow.coordinator``) emits these actions:
 
-  The fernet key and Hydra client secrets are owned by the user and by Hydra, so
-  the coordinator cannot read their revision numbers; it records only their secret
-  IDs and reacts to Juju ``secret-changed`` notifications. These events mean the
-  coordinator observed the change. They do not confirm that every Airflow component
-  has started using the new value; that is shown by each component's ``sys_restart``
-  event.
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
 
-  Actions performed by an administrator through the Airflow UI or API must be
-  emitted by the Airflow runtime. The Provider Configurator emits this when changed
-  provider configuration is successfully published. Charm-side events use
-  ``actor: unattributed`` and point to Juju or repository audit logs because the
-  hook cannot identify the human initiator.
+   * - Action
+     - Meaning
+   * - ``update_security_config``
+     - A security-related setting changed: user registration, an IdP group-to-role
+       mapping for the admin, op, user, viewer, or public role, or whether OAuth is
+       active. Only the names of the changed settings are logged, in
+       ``data.changed_settings``.
+   * - ``rotate_signing_key``
+     - The revision of the coordinator-owned Airflow API signing-key secret changed.
+   * - ``rotate_fernet_key``
+     - The Fernet key changed: the ``fernet_key_secret`` option now points to a
+       different secret (``observed_via: charm_config``), or a new revision of the
+       configured secret was received (``observed_via: juju_secret_changed``).
+   * - ``update_client_secret``
+     - The Hydra OAuth client ID or client secret on the ``oauth`` relation changed
+       (``observed_via: oauth_relation_data``), or a new revision of that secret was
+       received (``observed_via: juju_secret_changed``).
 
-System-level events [SYS]
-~~~~~~~~~~~~~~~~~~~~~~~~~
+The Provider Configurator (``airflow.provider-configurator``) emits these actions:
 
-These events are emitted by the API server, scheduler, DAG processor, and triggerer
-charms, with app IDs ``airflow.api-server``, ``airflow.scheduler``,
-``airflow.dag-processor``, and ``airflow.triggerer`` respectively. The Provider
-Configurator emits lifecycle events for its Pebble-managed ``git-sync`` service
-with app ID ``airflow.provider-configurator``.
+.. list-table::
+   :header-rows: 1
+   :widths: 30 70
 
-* **System Startup** (``sys_startup``): emitted when reconcile observes a Pebble
-  service transition from stopped to running after Pebble applies the charm's
-  service plan.
-* **System Shutdown** (``sys_shutdown``): emitted when a charm successfully stops a
-  previously running service because its coordinator relation is missing.
-* **System Restart** (``sys_restart``): emitted after a charm successfully restarts
-  its service due to a configuration change.
-* **System Crash** (``sys_crash``): emitted only when a failed Pebble operation is
-  followed by Pebble reporting the service as ``ERROR``. It does not cover every
-  process crash or Kubernetes eviction.
-* **System Monitoring Disabled** (``sys_monitor_disabled``): not emitted. The charms
-  do not expose an operation that disables a security monitor or telemetry sensor.
-  The coordinator disables the unused workload health check for its database-only
-  migration container; that is not treated as disabling security monitoring.
+   * - Action
+     - Meaning
+   * - ``create_provider_configuration``
+     - Provider configuration was published for the first time.
+   * - ``update_provider_configuration``
+     - Changed provider configuration was published. The names of the configured
+       fields are logged in ``data.configuration_fields``.
+   * - ``rotate_sensitive_provider_secret``
+     - A new revision of the sensitive provider secret was received and published to
+       the coordinator relation.
+   * - ``withdraw_provider_configuration``
+     - Previously published provider configuration was withdrawn.
 
-User-related events [USER]
-~~~~~~~~~~~~~~~~~~~~~~~~~~
+**Example**:
 
-* **User Created** (``user_created``): **Not Applicable to the charm-managed layer**.
-  The coordinator and workload charms do not implement or expose account creation.
-  If OAuth user registration is enabled, Airflow FAB or the identity provider owns
-  registration and must emit the event.
-* **User Updated** (``user_updated``): **Not Applicable to the charm-managed layer**.
-  The charms do not modify user accounts. If user updates are supported by the
-  configured Airflow auth manager or identity provider, that runtime must emit the
-  event.
+.. code-block:: json
+
+   {
+     "owasp_event": {
+       "datetime": "2026-11-13T16:10:02.118+00:00",
+       "type": "security",
+       "appid": "airflow.coordinator",
+       "event": "authz_admin:unattributed,rotate_fernet_key",
+       "level": "WARN",
+       "actor": "unattributed",
+       "target": "airflow-coordinator",
+       "description": "Airflow fernet key secret changed.",
+
+       "data": {
+         "credential_set": "airflow_fernet_key",
+         "observed_via": "juju_secret_changed",
+         "actor_attribution": "juju_audit_log"
+       }
+     }
+   }
+
+.. note::
+
+   These events mean the charm observed the change. They do not confirm that every
+   Airflow component is using the new value; that is shown by each component's
+   ``sys_restart`` event. Because the Fernet key and Hydra client secret are owned by
+   the user and by Hydra, the coordinator records only their secret IDs, not their
+   revision numbers.
+
+Input validation events [INPUT]
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+
+input_validation_discrete_fail
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Logged by the Provider Configurator when its Layer 2 denylist drops a prohibited
+provider configuration key committed to the git repository. One event is logged per
+dropped key; repeated identical sets of denied keys are deduplicated.
+
+**Format**: ``input_validation_discrete_fail:<config-key>,unattributed``
+
+**Example**:
+
+.. code-block:: json
+
+   {
+     "owasp_event": {
+       "datetime": "2026-11-13T16:12:40.551+00:00",
+       "type": "security",
+       "appid": "airflow.provider-configurator",
+       "event": "input_validation_discrete_fail:core.executor,unattributed",
+       "level": "WARN",
+       "actor": "unattributed",
+       "target": "airflow-provider-configurator",
+       "description": "Provider configuration key rejected by the denylist.",
+       "data": {
+         "config_key": "core.executor",
+         "actor_attribution": "repository_audit_log"
+       }
+     }
+   }
+
+System events [SYS]
+~~~~~~~~~~~~~~~~~~~
+
+The API server, scheduler, DAG processor, and triggerer charms emit these events for
+their Airflow service. The Provider Configurator emits them for its ``git-sync``
+service.
+
+sys_startup
+^^^^^^^^^^^
+
+Logged when reconciliation observes a Pebble service transition from stopped to
+running after Pebble applies the charm's service plan.
+
+**Format**: ``sys_startup:pebble``
+
+**Example**:
+
+.. code-block:: json
+
+   {
+     "owasp_event": {
+       "datetime": "2026-11-13T16:01:12.004+00:00",
+       "type": "security",
+       "appid": "airflow.scheduler",
+       "event": "sys_startup:pebble",
+       "level": "WARN",
+       "actor": "pebble",
+       "target": "airflow-scheduler",
+       "description": "Service started by Pebble after charm reconciliation.",
+       "data": {"trigger": "pebble_replan"}
+     }
+   }
+
+sys_shutdown
+^^^^^^^^^^^^
+
+Logged when a charm successfully stops a previously running service. The reason is
+recorded in ``data.trigger``:
+
+* ``required_relation_missing``: an Airflow service charm lost its coordinator
+  relation.
+* ``configuration_source_removed``: the Provider Configurator's configuration file
+  setting or git relation was removed.
+* ``git_prerequisites_not_met``: another requirement for running ``git-sync`` is not
+  met.
+
+**Format**: ``sys_shutdown:juju-charm``
+
+**Example**:
+
+.. code-block:: json
+
+   {
+     "owasp_event": {
+       "datetime": "2026-11-13T16:20:31.870+00:00",
+       "type": "security",
+       "appid": "airflow.api-server",
+       "event": "sys_shutdown:juju-charm",
+       "level": "WARN",
+       "actor": "juju-charm",
+       "target": "airflow-api-server",
+       "description": "Service stopped by the charm.",
+       "data": {"trigger": "required_relation_missing"}
+     }
+   }
+
+sys_restart
+^^^^^^^^^^^
+
+Logged after a charm successfully restarts its service because its configuration
+changed. The cause is recorded in ``data.trigger``, for example
+``configuration_changed`` or, for ``git-sync``, ``git_sync_service_plan_changed``.
+
+**Format**: ``sys_restart:juju-charm``
+
+**Example**: see :ref:`the log schema example <logging-schema-example>` above.
+
+sys_crash
+^^^^^^^^^
+
+Logged only when a failed Pebble operation is followed by Pebble reporting the service
+as ``ERROR``.
+
+**Format**: ``sys_crash:PebbleServiceError``
+
+**Example**:
+
+.. code-block:: json
+
+   {
+     "owasp_event": {
+       "datetime": "2026-11-13T16:25:09.442+00:00",
+       "type": "security",
+       "appid": "airflow.triggerer",
+       "event": "sys_crash:PebbleServiceError",
+       "level": "WARN",
+       "actor": "pebble",
+       "target": "airflow-triggerer",
+       "description": "Pebble reports the service in an error state.",
+       "data": {"status": "error"}
+     }
+   }
 
 Operational boundaries
 ----------------------
 
-``[SYS]`` events describe transitions observed or initiated by a charm through Pebble. They are not a complete record of Kubernetes pod eviction, node failure, OOM termination, or every process restart. 
+``[SYS]`` events describe transitions observed or initiated by a charm through Pebble.
+They are not a complete record of Kubernetes pod eviction, node failure, OOM
+termination, or every process restart.
 
-Locating events in Juju logs
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Querying security logs
+----------------------
 
-Security events are read directly from the charm log stream with ``juju debug-log``. Each
-record is a single line containing the ``owasp_event`` JSON object, so operators can
-filter for the key and pretty-print the matches with ``jq``:
+Security events are read from the charm log stream with ``juju debug-log``. Each record
+is a single line containing the ``owasp_event`` JSON object, so you can strip the Juju
+log prefix with ``grep -o`` and pretty-print the result with ``jq``.
+
+Show all security events:
 
 .. code-block:: bash
 
-   # Replay all buffered logs and show only security events
    juju debug-log --replay --no-tail | grep -o '{"owasp_event".*}' | jq .
 
-The ``grep -o`` step strips the Juju log prefix so that only the JSON object is passed
-to ``jq``. To narrow the output to a specific component or event type, filter on the
-``appid`` and ``event`` fields:
+Filter by component and event type, for example API server restarts:
 
 .. code-block:: bash
 
-   # Show only API server restarts
    juju debug-log --replay --no-tail \
      | grep -o '{"owasp_event".*}' \
      | jq 'select(.owasp_event.appid == "airflow.api-server"
                   and (.owasp_event.event | startswith("sys_restart")))'
 
+Show all administrative activity:
+
+.. code-block:: bash
+
+   juju debug-log --replay --no-tail \
+     | grep -o '{"owasp_event".*}' \
+     | jq 'select(.owasp_event.event | startswith("authz_admin"))'
+
 Omit ``--replay --no-tail`` to follow new events as they are emitted. These commands
 verify that events are being produced; they are not a substitute for forwarding the
 logs to a durable, searchable store.
 
-The charm log stream is not automatically a SIEM destination. Operators must
-configure log forwarding and JSON field extraction for their environment. The
-implementation repository contains experimental `Sigma <https://sigmahq.io/>`_
-rules; validate and tune converted rules for the target SIEM before enabling
-alerts. See the `Sigma consumer guide
+Monitoring recommendations
+--------------------------
+
+Consider alerting on:
+
+* ``authz_admin`` events outside expected maintenance windows, especially credential
+  rotations (``rotate_signing_key``, ``rotate_fernet_key``, ``update_client_secret``).
+* ``authz_admin`` events with no matching ``sys_restart`` from the workload charms,
+  which can indicate a credential change that has not been applied.
+* Any ``input_validation_discrete_fail`` event, which indicates a prohibited setting
+  was committed to the provider configuration repository.
+* ``sys_crash`` events, or repeated ``sys_startup`` events for the same service.
+* Unexpected ``sys_shutdown`` events.
+
+SIEM integration
+----------------
+
+The charm log stream is not automatically a SIEM destination. Operators must configure
+log forwarding and JSON field extraction for their environment. The implementation
+repository contains experimental `Sigma <https://sigmahq.io/>`_ rules; validate and
+tune converted rules for the target SIEM before enabling alerts. See the `Sigma
+consumer guide
 <https://github.com/canonical/airflow-core-operators/tree/track/3.1/docs/security/sigma>`_.
