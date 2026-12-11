@@ -8,9 +8,8 @@ Events are written to the normal charm log stream and cover administrative chang
 security-relevant configuration and credentials, and the lifecycle of the Airflow
 services managed by the charms.
 
-This page lists only the events that the charms emit. User authentication, token
-lifecycle, request-level authorization, and user account events are handled by Airflow
-and the Canonical Identity Platform, not by the charms, and are not described here.
+User authentication, token lifecycle, request-level authorisation, and user account
+events are handled by Airflow and the Canonical Identity Platform, not by the charms.
 
 Log schema
 ----------
@@ -52,8 +51,9 @@ Key fields
 * **description**: a human-readable summary.
 * **data**: supplementary, event-specific metadata.
 
-Secret values, API keys, JWT signing keys, fernet keys, OAuth client secrets, and
-bearer tokens are never logged.
+Events carry setting names, secret IDs, and OAuth client IDs only. Secret values, API
+keys, JWT signing keys, Fernet keys, OAuth client secrets, and bearer tokens are not
+logged.
 
 .. _logging-components:
 
@@ -108,7 +108,7 @@ Security event types
      - System Crash
      - A Pebble operation fails and Pebble reports the service as ``ERROR``.
 
-Authorization events [AUTHZ]
+Authorisation events [AUTHZ]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 authz_admin
@@ -127,15 +127,16 @@ The coordinator (``airflow.coordinator``) emits these actions:
    * - Action
      - Meaning
    * - ``update_security_config``
-     - A security-related charm option changed: user registration, IdP
-       group-to-role mappings, or OAuth authorization. Only the names of the changed
-       options are logged, in ``data.changed_settings``.
+     - A security-related setting changed: user registration, an IdP group-to-role
+       mapping for the admin, op, user, viewer, or public role, or whether OAuth is
+       active. Only the names of the changed settings are logged, in
+       ``data.changed_settings``.
    * - ``rotate_signing_key``
      - The revision of the coordinator-owned Airflow API signing-key secret changed.
    * - ``rotate_fernet_key``
-     - The ``fernet_key_secret`` option now points to a different secret
-       (``observed_via: charm_config``), or a new revision of the configured secret
-       was received (``observed_via: juju_secret_changed``).
+     - The Fernet key changed: the ``fernet_key_secret`` option now points to a
+       different secret (``observed_via: charm_config``), or a new revision of the
+       configured secret was received (``observed_via: juju_secret_changed``).
    * - ``update_client_secret``
      - The Hydra OAuth client ID or client secret on the ``oauth`` relation changed
        (``observed_via: oauth_relation_data``), or a new revision of that secret was
@@ -174,6 +175,7 @@ The Provider Configurator (``airflow.provider-configurator``) emits these action
        "actor": "unattributed",
        "target": "airflow-coordinator",
        "description": "Airflow fernet key secret changed.",
+
        "data": {
          "credential_set": "airflow_fernet_key",
          "observed_via": "juju_secret_changed",
@@ -186,7 +188,7 @@ The Provider Configurator (``airflow.provider-configurator``) emits these action
 
    These events mean the charm observed the change. They do not confirm that every
    Airflow component is using the new value; that is shown by each component's
-   ``sys_restart`` event. Because the fernet key and Hydra client secret are owned by
+   ``sys_restart`` event. Because the Fernet key and Hydra client secret are owned by
    the user and by Hydra, the coordinator records only their secret IDs, not their
    revision numbers.
 
@@ -259,8 +261,15 @@ running after Pebble applies the charm's service plan.
 sys_shutdown
 ^^^^^^^^^^^^
 
-Logged when a charm successfully stops a previously running service, for example
-because a required relation is missing. The reason is recorded in ``data.trigger``.
+Logged when a charm successfully stops a previously running service. The reason is
+recorded in ``data.trigger``:
+
+* ``required_relation_missing``: an Airflow service charm lost its coordinator
+  relation.
+* ``configuration_source_removed``: the Provider Configurator's configuration file
+  setting or git relation was removed.
+* ``git_prerequisites_not_met``: another requirement for running ``git-sync`` is not
+  met.
 
 **Format**: ``sys_shutdown:juju-charm``
 
