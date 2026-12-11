@@ -51,7 +51,7 @@ Key fields
 * **description**: a human-readable summary.
 * **data**: supplementary, event-specific metadata.
 
-Events carry setting names, secret IDs, and OAuth client IDs only. Secret values, API
+Events identify settings and secrets by name or ID. Secret values, API
 keys, JWT signing keys, Fernet keys, OAuth client secrets, and bearer tokens are not
 logged.
 
