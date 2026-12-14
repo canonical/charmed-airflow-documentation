@@ -8,7 +8,7 @@ Events are written to the normal charm log stream and cover administrative chang
 security-relevant configuration and credentials, and the lifecycle of the Airflow
 services managed by the charms.
 
-User authentication, token lifecycle, request-level authorisation, and user account
+User authentication, token lifecycle, request-level authorization, and user account
 events are handled by Airflow and the Canonical Identity Platform, not by the charms.
 
 Log schema
@@ -112,7 +112,7 @@ Security event types
      - System Crash
      - A Pebble operation fails and Pebble reports the service as ``ERROR``.
 
-Authorisation events [AUTHZ]
+Authorization events [AUTHZ]
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
 authz_admin
