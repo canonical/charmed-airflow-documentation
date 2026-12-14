@@ -45,8 +45,12 @@ Key fields
   separate outcome field.
 * **level**: event severity. All events on this page are emitted at ``WARN``.
 * **actor**: who or what caused the event. Charm hooks cannot identify the human
-  who ran a Juju command, so administrative events use ``unattributed`` and point
-  to the relevant audit log in ``data.actor_attribution``.
+  who ran a Juju command or committed a change, so administrative and input
+  validation events use ``unattributed``. The coordinator's ``authz_admin`` events
+  set ``data.actor_attribution`` to ``juju_audit_log``, and
+  ``input_validation_discrete_fail`` events set it to ``repository_audit_log``.
+  The Provider Configurator's ``authz_admin`` events do not set it; check the Juju
+  audit log or the provider configuration repository history.
 * **target**: the application or service affected.
 * **description**: a human-readable summary.
 * **data**: supplementary, event-specific metadata.
@@ -175,7 +179,6 @@ The Provider Configurator (``airflow.provider-configurator``) emits these action
        "actor": "unattributed",
        "target": "airflow-coordinator",
        "description": "Airflow fernet key secret changed.",
-
        "data": {
          "credential_set": "airflow_fernet_key",
          "observed_via": "juju_secret_changed",
@@ -199,8 +202,9 @@ input_validation_discrete_fail
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
 Logged by the Provider Configurator when its Layer 2 denylist drops a prohibited
-provider configuration key committed to the git repository. One event is logged per
-dropped key; repeated identical sets of denied keys are deduplicated.
+provider configuration key, whether the key is committed to the git repository or
+supplied in the sensitive-configuration Juju secret. One event is logged per dropped
+key; repeated identical sets of denied keys are deduplicated.
 
 **Format**: ``input_validation_discrete_fail:<config-key>,unattributed``
 
@@ -379,7 +383,8 @@ Consider alerting on:
 * ``authz_admin`` events with no matching ``sys_restart`` from the workload charms,
   which can indicate a credential change that has not been applied.
 * Any ``input_validation_discrete_fail`` event, which indicates a prohibited setting
-  was committed to the provider configuration repository.
+  was supplied through the provider configuration repository or the
+  sensitive-configuration Juju secret.
 * ``sys_crash`` events, or repeated ``sys_startup`` events for the same service.
 * Unexpected ``sys_shutdown`` events.
 
