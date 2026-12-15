@@ -39,6 +39,7 @@ Prerequisites
   * ``prometheus-receive-remote-write``
   * ``loki-logging``
   * ``grafana-dashboards``
+  * ``tempo-tracing`` (optional, if forwarding traces to Grafana Tempo)
 
 Deploy and integrate with Juju CLI
 ----------------------------------
@@ -188,6 +189,13 @@ Open **Explore** and select the **Loki** data source.
 
      {juju_model="airflow", job="charm-logs"}
 
+  To filter specifically for structured OWASP security events (see
+  :doc:`/reference/security/logging`), add a line filter for ``owasp_event``:
+
+  .. code-block:: text
+
+     {juju_model="airflow", job="charm-logs"} |= "owasp_event"
+
   .. note::
 
      ``opentelemetry-collector-k8s`` only promotes ``juju_*`` and ``job`` attributes to Loki
@@ -218,9 +226,21 @@ Traces
 ~~~~~~
 
 Charmed Airflow automatically exports OTLP traces from core components to
-``otel-collector`` on port ``4318``. If your COS deployment includes Grafana Tempo and you
-integrate it with ``otel-collector:send-traces``, you can browse traces under **Explore** >
-**Tempo**.
+``otel-collector`` on port ``4318``. If your COS deployment includes Grafana Tempo
+(``tempo-coordinator-k8s``), expose its ``tracing`` endpoint from the ``cos`` model,
+consume the offer in the Airflow model, and integrate it with
+``otel-collector:send-traces``:
+
+.. code-block:: bash
+
+   # In the cos model (if not already offered), where 'tempo' is your tempo-coordinator-k8s app
+   juju offer cos.tempo:tracing tempo-tracing
+
+   # In the airflow model
+   juju consume admin/cos.tempo-tracing
+   juju integrate otel-collector:send-traces tempo-tracing
+
+Once integrated, you can browse traces under **Explore** > **Tempo**.
 
 Further reading
 ---------------
