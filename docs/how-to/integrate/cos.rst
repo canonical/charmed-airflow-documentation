@@ -78,6 +78,10 @@ the collector to forward its charm and security logs as well:
    ``otel-collector`` remains in a ``blocked`` state until at least one outgoing backend
    (such as Prometheus, Loki, or Tempo) is integrated.
 
+   ``airflow-coordinator-k8s`` forwards its Prometheus and Loki alert rules (including
+   ``HighErrorLogRate``) over ``send-otlp`` rather than ``logging``; keep ``send-otlp``
+   integrated if you need alert rules even when relating ``logging`` directly to ``loki-k8s``.
+
 Consume the cross-model offers from your ``cos`` model and integrate them with
 ``otel-collector``:
 
