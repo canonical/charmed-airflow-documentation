@@ -20,6 +20,9 @@ Core responsibilities
 * Distributing the merged configuration to all component charms through the
   ``airflow-config`` relation.
 * Acting as the single source of truth for Airflow configuration across the deployment.
+* Forwarding observability configuration and artifacts to the OpenTelemetry Collector via the
+  ``send-otlp`` (OTLP endpoint and Prometheus/Loki alert rules), ``logging`` (charm logs and
+  propagated Loki endpoints), and ``grafana-dashboards`` relations.
 
 Project and community
 ---------------------
