@@ -1,0 +1,148 @@
+// Source for security-architecture.svg (Security overview page).
+//
+// The layout mirrors the Charmed Airflow integrations diagram: left-to-right
+// columns, square boxes with the charm name in monospace, and right-angled
+// connectors. Red TB-n tags mark the trust boundaries described on the page.
+//
+// Every element has a fixed position: pos="x,y!" in points (72 per inch),
+// origin at the bottom-left. Connectors are straight segments joined at small
+// point nodes (bends and junctions), which keeps every line horizontal or
+// vertical. To move a box, change its pos and the bend points of its lines.
+// Frames are plain boxes drawn first, so they sit behind everything else.
+//
+// Fonts: Ubuntu (text) and Ubuntu Mono (charm and relation names). Install the
+// Ubuntu font family before regenerating, because Graphviz measures the text
+// with the installed fonts. Ubuntu Mono is named without a fallback here so
+// that Graphviz measures it correctly; the sed step adds the fallback to the SVG.
+//
+// Regenerate from this directory with (note: neato -n2, not dot):
+//   neato -n2 -Tsvg security-architecture.dot \
+//     | sed 's/font-family="Ubuntu Mono"/font-family="Ubuntu Mono, monospace"/g' \
+//     > security-architecture.svg
+digraph security_architecture {
+  graph [splines=line, outputorder=nodesfirst, bgcolor="white", pad=0.25, fontname="Ubuntu, sans-serif"];
+  node [shape=box, style=filled, fillcolor="#ffffff", color="#000000", penwidth=1, fontname="Ubuntu, sans-serif", fontsize=13, margin="0.08,0.04"];
+  edge [color="#000000", arrowsize=0.7, penwidth=1];
+
+  // ---- Frames (drawn first, behind everything) ----
+  f_untrusted [pos="95.0,742.5!", width=2.139, height=1.597, shape=box, fixedsize=true, style="dashed,filled", fillcolor="#ffffff", color="#c7162b", label=""];
+  f_untrusted_title [pos="95,786!", shape=plaintext, style="", width=0, height=0, margin=0, fontsize=13, fontcolor="#c7162b", label="Untrusted network"];
+  f_ops [pos="810.0,917.5!", width=9.444, height=1.458, shape=box, fixedsize=true, style="dashed,filled", fillcolor="#f5f5f5", color="#888888", label=""];
+  f_ops_title [pos="810,956!", shape=plaintext, style="", width=0, height=0, margin=0, fontsize=13, fontcolor="#555555", label="Operations"];
+  f_airflow [pos="810.0,610.0!", width=9.444, height=5.833, shape=box, fixedsize=true, style="dashed,filled", fillcolor="#dae8fc", color="#6c8ebf", label=""];
+  f_airflow_title [pos="810,806!", shape=plaintext, style="", width=0, height=0, margin=0, fontsize=13, fontcolor="#000000", label="Charmed Airflow (Juju model)"];
+  f_workers [pos="810.0,275.0!", width=9.444, height=1.944, shape=box, fixedsize=true, style="dashed,filled", fillcolor="#fff2cc", color="#d6b656", label=""];
+  f_workers_title [pos="810,331!", shape=plaintext, style="", width=0, height=0, margin=0, fontsize=13, fontcolor="#000000", label="Executor namespace (pre-created by the operator)"];
+  f_integrations [pos="1375.0,585.0!", width=3.611, height=6.528, shape=box, fixedsize=true, style="dashed,filled", fillcolor="#ffe6cc", color="#d79b00", label=""];
+  f_integrations_title [pos="1375,806!", shape=plaintext, style="", width=0, height=0, margin=0, fontsize=13, fontcolor="#000000", label="Optional integrations"];
+  f_external [pos="1700.0,367.5!", width=3.056, height=7.569, shape=box, fixedsize=true, style="dashed,filled", fillcolor="#ffffff", color="#c7162b", label=""];
+  f_external_title [pos="1700,626!", shape=plaintext, style="", width=0, height=0, margin=0, fontsize=13, fontcolor="#c7162b", label="External systems"];
+
+  // ---- Users and ingress ----
+  users [pos="95,740!", width=1.85, height=0.7, shape=box, label=<Users and<BR/>REST API clients>];
+  traefik [pos="305,740!", width=1.85, height=0.75, shape=box, label=<Traefik<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">traefik-k8s</FONT><BR/><FONT POINT-SIZE="10">TLS termination</FONT>>];
+
+  // ---- Core charms ----
+  api [pos="600,740!", width=3.0, height=0.95, shape=box, label=<Airflow API Server<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">airflow-api-server-k8s</FONT><BR/><FONT POINT-SIZE="10">UI, REST API, Execution API<BR/>OIDC flows with Hydra (TB-7)</FONT>>];
+  dagp [pos="600,645!", width=3.0, height=0.75, shape=box, label=<Airflow DAG processor<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">airflow-dag-processor-k8s</FONT><BR/><FONT POINT-SIZE="10">single unit; fetches DAGs (TB-5)</FONT>>];
+  trig [pos="600,550!", width=3.0, height=0.6, shape=box, label=<Airflow Triggerer<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">airflow-triggerer-k8s</FONT>>];
+  sched [pos="600,455!", width=3.0, height=0.75, shape=box, label=<Airflow Scheduler<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">airflow-scheduler-k8s</FONT><BR/><FONT POINT-SIZE="10" COLOR="#a50f1f">Juju trust: cluster scope</FONT>>];
+
+  // ---- Coordinator and database ----
+  coord [pos="1010,645!", width=3.0, height=0.8, shape=box, label=<Coordinator charm<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">airflow-coordinator-k8s</FONT><BR/><FONT POINT-SIZE="10">merges config, owns signing keys</FONT>>];
+  db [pos="1010,480!", width=2.7, height=1.0, shape=cylinder, label=<Metadata DB<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">postgresql-k8s</FONT><BR/><FONT POINT-SIZE="10">Fernet-encrypted credentials</FONT>>];
+
+  // ---- Optional integrations (relation name on the last line) ----
+  iam [pos="1375,760!", width=3.3, height=0.75, shape=box, label=<Canonical Identity Platform<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">hydra</FONT><BR/><FONT POINT-SIZE="10">relation: oauth</FONT>>];
+  gitint [pos="1375,675!", width=3.3, height=0.75, shape=box, label=<Git integrator<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">git-integrator</FONT><BR/><FONT POINT-SIZE="10">relation: git</FONT>>];
+  provconf [pos="1375,585!", width=3.3, height=0.75, shape=box, label=<Airflow Provider Configurator<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">airflow-provider-configurator</FONT><BR/><FONT POINT-SIZE="10">relation: airflow-provider-configuration</FONT>>];
+  s3int [pos="1375,495!", width=3.3, height=0.75, shape=box, label=<S3 integrator<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">s3-integrator</FONT><BR/><FONT POINT-SIZE="10">relation: s3</FONT>>];
+  execcharm [pos="1375,405!", width=3.3, height=0.75, shape=box, label=<Airflow Kubernetes Executor<BR/><FONT FACE="Ubuntu Mono" POINT-SIZE="11.5">airflow-kubernetes-executor-k8s</FONT><BR/><FONT POINT-SIZE="10" COLOR="#a50f1f">--trust, single unit</FONT>>];
+
+  // ---- External systems ----
+  provrepo [pos="1700,585!", width=2.65, height=0.7, shape=box, label=<Provider configuration<BR/>Git repository>];
+  dagsrc [pos="1700,405!", width=2.65, height=0.7, shape=box, label=<DAG sources<BR/>(Git repositories, S3 buckets)>];
+  extsys [pos="1700,150!", width=2.65, height=0.7, shape=box, label=<Systems reached through<BR/>Airflow connections>];
+
+  // ---- Executor namespace ----
+  workers [pos="600,270!", width=2.7, height=0.65, shape=box, label=<Worker Pods<BR/><FONT POINT-SIZE="10" COLOR="#a50f1f">task container runs as root</FONT>>];
+  k8sres [pos="1010,270!", width=2.3, height=0.65, shape=box, label=<ConfigMap, Secret,<BR/>Role, RoleBinding>];
+
+  // ---- Operations ----
+  cos [pos="600,915!", width=2.5, height=0.65, shape=box, label=<COS<BR/><FONT POINT-SIZE="10">OTLP collector, Loki</FONT>>];
+  juju [pos="1010,915!", width=2.5, height=0.65, shape=box, label=<Juju controller<BR/><FONT POINT-SIZE="10">secrets, audit log</FONT>>];
+
+  // ---- Bend and junction points (visible dots mark junctions) ----
+  j_core0 [pos="775,645!", shape=point, width=0.06, height=0.06, style=filled, fillcolor="#000000", color="#000000", label=""];
+  j_core_api [pos="775,740!", shape=point, width=0.01, height=0.01, style=filled, fillcolor="#000000", color="#000000", label=""];
+  j_core_trig [pos="775,550!", shape=point, width=0.06, height=0.06, style=filled, fillcolor="#000000", color="#000000", label=""];
+  j_core_sched [pos="775,455!", shape=point, width=0.01, height=0.01, style=filled, fillcolor="#000000", color="#000000", label=""];
+  j_int_iam [pos="1185,760!", shape=point, width=0.01, height=0.01, style=filled, fillcolor="#000000", color="#000000", label=""];
+  j_int_git [pos="1185,675!", shape=point, width=0.06, height=0.06, style=filled, fillcolor="#000000", color="#000000", label=""];
+  j_int_coord [pos="1185,645!", shape=point, width=0.06, height=0.06, style=filled, fillcolor="#000000", color="#000000", label=""];
+  j_int_prov [pos="1185,585!", shape=point, width=0.06, height=0.06, style=filled, fillcolor="#000000", color="#000000", label=""];
+  j_int_s3 [pos="1185,495!", shape=point, width=0.06, height=0.06, style=filled, fillcolor="#000000", color="#000000", label=""];
+  j_int_exec [pos="1185,405!", shape=point, width=0.01, height=0.01, style=filled, fillcolor="#000000", color="#000000", label=""];
+  b_exec_down [pos="1375,270!", shape=point, width=0.01, height=0.01, style=filled, fillcolor="#000000", color="#000000", label=""];
+  b_work_down [pos="600,150!", shape=point, width=0.01, height=0.01, style=filled, fillcolor="#000000", color="#000000", label=""];
+  j_ext [pos="1550,150!", shape=point, width=0.06, height=0.06, style=filled, fillcolor="#000000", color="#000000", label=""];
+  b_dag_up [pos="1550,405!", shape=point, width=0.01, height=0.01, style=filled, fillcolor="#000000", color="#000000", label=""];
+
+  // ---- Connector labels ----
+  l_tb1 [pos="205,757!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-1</FONT></B><BR/>HTTPS>];
+  l_tb2 [pos="425,753!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-2</FONT></B><BR/>ingress>];
+  l_coordbus [pos="892,700!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<airflow-coordinator<BR/>(config + Juju secrets)>];
+  l_tb3 [pos="1085,562!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-3</FONT></B><BR/>postgresql_client>];
+  l_tb4 [pos="1085,843!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-4</FONT></B><BR/>deploy, config,<BR/>secrets>];
+  l_tb10 [pos="700,843!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-10</FONT></B><BR/>OTLP + charm logs<BR/>(send-otlp, logging)>];
+  l_tb7 [pos="1215,772!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-7</FONT></B>>];
+  l_tb6a [pos="1215,597!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-6</FONT></B>>];
+  l_tb6b [pos="1548,597!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-6</FONT></B>>];
+  l_gitsync [pos="1548,572!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<git-sync>];
+  l_tb8a [pos="690,372!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-8</FONT></B><BR/>K8s API:<BR/>launch Pods>];
+  l_tb8b [pos="1250,283!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-8</FONT></B><BR/>namespaced resources>];
+  l_tb9 [pos="1000,163!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-9</FONT></B><BR/>task traffic>];
+  l_tb5 [pos="1505,275!", shape=plaintext, style="", width=0, height=0, margin=0, fontname="Ubuntu Mono", fontsize=11.5, label=<<B><FONT FACE="Ubuntu, sans-serif" POINT-SIZE="12" COLOR="#a50f1f">TB-5</FONT></B><BR/>DAG fetch>];
+
+  // ---- Connectors ----
+  // User traffic
+  users -> traefik;
+  traefik -> api;
+  // Coordinator distributes configuration and Juju secrets to the core charms
+  coord -> j_core0 [arrowhead=none];
+  j_core0 -> dagp;
+  j_core0 -> j_core_api [arrowhead=none];
+  j_core_api -> api;
+  j_core0 -> j_core_trig [arrowhead=none];
+  j_core_trig -> trig;
+  j_core_trig -> j_core_sched [arrowhead=none];
+  j_core_sched -> sched;
+  // Database
+  coord -> db;
+  // Optional integrations feed the coordinator over one shared bus
+  iam -> j_int_iam [arrowhead=none];
+  gitint -> j_int_git [arrowhead=none];
+  provconf -> j_int_prov [arrowhead=none];
+  s3int -> j_int_s3 [arrowhead=none];
+  execcharm -> j_int_exec [arrowhead=none];
+  j_int_iam -> j_int_git [arrowhead=none];
+  j_int_git -> j_int_coord [arrowhead=none];
+  j_int_coord -> j_int_prov [arrowhead=none];
+  j_int_prov -> j_int_s3 [arrowhead=none];
+  j_int_s3 -> j_int_exec [arrowhead=none];
+  j_int_coord -> coord;
+  // Kubernetes executor
+  sched -> workers;
+  execcharm -> b_exec_down [arrowhead=none];
+  b_exec_down -> k8sres;
+  // External systems (arrows show the direction data flows)
+  provconf -> provrepo [dir=back];
+  workers -> b_work_down [arrowhead=none];
+  b_work_down -> j_ext [arrowhead=none];
+  j_ext -> extsys;
+  j_ext -> b_dag_up [arrowhead=none];
+  b_dag_up -> dagsrc [dir=back];
+  // Operations
+  juju -> coord;
+  api -> cos;
+}
