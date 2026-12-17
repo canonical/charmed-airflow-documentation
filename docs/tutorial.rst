@@ -78,7 +78,12 @@ Generate a Fernet key and store it as a Juju secret:
    juju add-secret fernet-key-secret \
      fernet-key="$(python3 -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')"
 
-Grant the secret to the Airflow Coordinator charm and configure it:
+The command prints the secret ID, for example ``secret:d0abc123...``. If
+``python3`` cannot import ``cryptography``, install it with
+``sudo apt install python3-cryptography``.
+
+Grant the secret to the Airflow Coordinator charm and set the
+``fernet_key_secret`` option to the secret ID:
 
 .. code-block:: bash
 
@@ -133,18 +138,34 @@ Integrate the charms
 Integrate the Airflow Coordinator charm with the database
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
-.. code-block:: bash
+The coordinator's ``postgres`` endpoint accepts a single integration, so connect
+it **either** directly to PostgreSQL **or** through PgBouncer, not both.
 
-   juju integrate airflow-coordinator-k8s:postgres postgresql-k8s:database
+.. tabs::
+
+   .. tab:: Directly to PostgreSQL
+
+      .. code-block:: bash
+
+         juju integrate airflow-coordinator-k8s:postgres postgresql-k8s:database
+
+   .. tab:: Through PgBouncer (recommended)
+
+      Connect PgBouncer to PostgreSQL through its ``backend-database`` endpoint,
+      then connect the coordinator to PgBouncer's ``database`` endpoint:
+
+      .. code-block:: bash
+
+         juju integrate pgbouncer-k8s:backend-database postgresql-k8s:database
+         juju integrate airflow-coordinator-k8s:postgres pgbouncer-k8s:database
 
 .. note::
 
-  If you deployed the PgBouncer charm (recommended):
-
-  .. code-block:: bash
-
-    juju integrate pgbouncer-k8s:database postgresql-k8s:database
-    juju integrate airflow-coordinator-k8s:postgres pgbouncer-k8s:database
+   If ``juju integrate`` reports that the relation exceeds its limit of 1, the
+   coordinator is already integrated with a database. Remove that integration
+   first, for example
+   ``juju remove-relation airflow-coordinator-k8s:postgres postgresql-k8s:database``,
+   and wait until ``juju status --relations`` no longer lists it.
 
 Integrate the API server charm with the Airflow Coordinator charm
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
