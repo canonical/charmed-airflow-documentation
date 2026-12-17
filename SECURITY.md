@@ -12,11 +12,44 @@ The [Ubuntu Security disclosure and embargo policy](https://ubuntu.com/security/
 
 This repository contains documentation for Charmed Airflow. It follows the same support lifecycle as the underlying Charmed Airflow product. The product currently ships interim releases; no LTS commitment is made at this time.
 
-| Docs Version | Charmed Airflow Track | Ubuntu Base              | Status          | End of Standard Support |
-| ------------ | --------------------- | ------------------------ | --------------- | ----------------------- |
-| 3.1          | 3.1/edge              | Ubuntu 24.04 LTS (Noble) | **Pre-release** | TBD                     |
+| Docs Version | Charmed Airflow Track | Ubuntu Base              | Status          | End of Standard Support                          | End of Life                                      |
+| ------------ | --------------------- | ------------------------ | --------------- | ------------------------------------------------ | ------------------------------------------------ |
+| 3.1          | 3.1/edge              | Ubuntu 24.04 LTS (Noble) | **Pre-release** | To be announced (TODO: set before stable release) | To be announced (TODO: set before stable release) |
 
 Documentation for older tracks receives no further updates. Users are encouraged to refer to documentation for a supported track.
+
+Planned dates are also published on the [Security lifecycle](docs/reference/security/lifecycle.rst) page of the documentation and in the Charmhub release notes when a track is promoted to `stable`.
+
+## Known Vulnerabilities
+
+Known vulnerabilities affecting Charmed Airflow are published in:
+
+- GitHub Security Advisories for each repository:
+  [airflow-core-operators](https://github.com/canonical/airflow-core-operators/security/advisories),
+  [airflow-coordinator-k8s-operator](https://github.com/canonical/airflow-coordinator-k8s-operator/security/advisories),
+  [airflow-kubernetes-executor-k8s-operator](https://github.com/canonical/airflow-kubernetes-executor-k8s-operator/security/advisories),
+  [airflow-provider-configurator-k8s-operator](https://github.com/canonical/airflow-provider-configurator-k8s-operator/security/advisories),
+  [airflow-rocks](https://github.com/canonical/airflow-rocks/security/advisories), and
+  [charmed-airflow-documentation](https://github.com/canonical/charmed-airflow-documentation/security/advisories).
+- [Ubuntu Security Notices](https://ubuntu.com/security/notices) and the [Ubuntu CVE tracker](https://ubuntu.com/security/cves) for Ubuntu packages in the rocks.
+- [Apache Airflow security advisories](https://github.com/apache/airflow/security/advisories) for the upstream application.
+- Charmhub release notes for each charm revision.
+
+## Security Updates
+
+Security fixes are released on Charmhub as new charm revisions and new revisions of the charms' OCI image (rock) resources. Juju never refreshes charms automatically, so operators must apply updates with `juju refresh` (or Terraform), which applies both. See [Apply security updates](docs/how-to/security/apply-security-updates.rst) for how to apply, schedule, postpone, and verify updates.
+
+## End of Support
+
+After a track reaches End of Life, no further security updates are published for its charms, rocks, or the packages they contain. Continued use after End of Life exposes deployments to known, unpatched vulnerabilities. Upgrade to a supported track or decommission the deployment following [Decommission Charmed Airflow securely](docs/how-to/security/decommission.rst).
+
+## Security Documentation
+
+- [Security overview](docs/explanation/security.rst): architecture, trust boundaries, and security by design.
+- [Cryptography](docs/reference/security/cryptography.rst)
+- [Logging and monitoring](docs/reference/security/logging.rst)
+- [Configure and operate securely](docs/how-to/security/harden-deployment.rst)
+- [Enable encryption](docs/how-to/security/enable-encryption.rst)
 
 ## Product Lifetime and Support Phases
 

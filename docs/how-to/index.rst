@@ -22,3 +22,10 @@ Integrate
 
     integrate/index
 
+Security
+--------
+
+.. toctree::
+    :maxdepth: 1
+
+    security/index
