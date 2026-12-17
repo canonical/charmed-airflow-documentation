@@ -346,11 +346,11 @@ Airflow. Provider configuration connects Airflow to external systems.
 
 **Impact:** detects attacks and misconfiguration, and preserves evidence.
 
-Integrate with COS: send Airflow logs, metrics, and traces over ``send-otlp``,
-and forward charm logs and security events to Loki over the ``logging``
-relations of the coordinator and the Provider Configurator. Keep the Juju audit
-log on durable storage. See :ref:`logging-cos`, :ref:`logging-charm-logs`, and
-:ref:`logging-audit-trails`.
+Integrate with Canonical Observability Stack (COS) as described in :doc:`/how-to/integrate/cos`: send Airflow
+logs, metrics, and traces over ``send-otlp``, and forward charm logs and
+security events to Loki over the ``logging`` relations of the coordinator and
+the Provider Configurator. Keep the Juju audit log on durable storage. See
+:ref:`logging-cos` and :ref:`logging-audit-trails`.
 
 .. _hardening-responsibilities:
 
