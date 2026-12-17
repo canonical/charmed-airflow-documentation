@@ -10,6 +10,7 @@ services managed by the charms.
 
 User authentication, token lifecycle, request-level authorization, and user account
 events are handled by Airflow and the Canonical Identity Platform, not by the charms.
+They are described in :ref:`logging-airflow-events`.
 
 Log schema
 ----------
@@ -339,6 +340,102 @@ Operational boundaries
 They are not a complete record of Kubernetes pod eviction, node failure, OOM
 termination, or every process restart.
 
+.. _logging-airflow-events:
+
+Airflow application security events
+-----------------------------------
+
+Events that concern end users and API clients are recorded by Airflow itself and by
+the Canonical Identity Platform. They do not use the ``owasp_event`` format.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 40 35
+
+   * - Event
+     - Where it is recorded
+     - How to read it
+   * - Successful and failed logins (OAuth)
+     - Hydra and Kratos logs in the Identity Platform model record the
+       authentication outcome. Airflow logs OAuth errors (for example a
+       missing ``sub`` claim or an invalid state) in the API server log.
+     - ``juju debug-log`` on the Identity Platform model; API server Pebble log.
+   * - Failed logins (simple auth manager, without OAuth)
+     - API server log.
+     - API server Pebble log.
+   * - Unauthorized access and denied API calls
+     - API server access log: every HTTP request is logged with its method,
+       path, and status code. ``401`` means unauthenticated, ``403`` means the
+       user's role does not permit the action.
+     - API server Pebble log.
+   * - Administrative and user actions in Airflow (triggering, pausing, or
+       clearing DAGs; creating, editing, or deleting connections, variables,
+       pools, and users)
+     - Airflow audit log (``log`` table in the metadata database), with the
+       user name, event, DAG, and timestamp.
+     - **Browse > Audit Logs** in the UI, or ``GET /api/v2/eventLogs`` in the
+       `Airflow REST API`_.
+   * - Role changes from the identity provider
+     - Roles are synchronized from IdP groups at each login
+       (``AUTH_ROLES_SYNC_AT_LOGIN``); group membership changes are logged by
+       the identity provider.
+     - Identity provider logs.
+
+Read the Airflow service log of a unit with Pebble, for example for the API
+server:
+
+.. code-block:: bash
+
+   juju ssh --container airflow-api-server airflow-api-server-k8s/0 \
+     /charm/bin/pebble logs airflow-api-server -n all
+
+Filter for denied requests:
+
+.. code-block:: bash
+
+   juju ssh --container airflow-api-server airflow-api-server-k8s/0 \
+     /charm/bin/pebble logs airflow-api-server -n all | grep -E '" (401|403) '
+
+Task logs are written by the workers under ``/opt/airflow/logs``. With the
+Kubernetes executor these are stored on an ephemeral volume and are lost when the
+worker Pod is deleted. To retain them, configure Airflow remote logging (the
+``[logging]`` section) through the
+:doc:`Provider Configurator </how-to/integrate/provider-configurator>`.
+
+Log locations and retention
+---------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 25 40 35
+
+   * - Stream
+     - Default location
+     - Default retention
+   * - Charm logs and ``owasp_event`` security events
+     - Juju controller log store (``juju debug-log``), and Loki when the
+       ``logging`` relation is integrated (see :ref:`logging-charm-logs`).
+     - In Juju: limited by the controller settings ``model-logs-size`` (log
+       store size per model) and ``model-logfile-max-size`` /
+       ``model-logfile-max-backups`` (per-model log files); older entries are
+       discarded. In Loki: the retention configured on the Loki instance.
+   * - Airflow service logs
+     - Pebble log buffer in each workload container, and container stdout.
+     - Pebble keeps a bounded in-memory buffer; container logs follow the
+       Kubernetes node log rotation policy. Lost when the Pod is replaced.
+   * - Airflow audit log
+     - ``log`` table in the PostgreSQL metadata database.
+     - Kept until purged, for example with ``airflow db clean``.
+   * - Task logs
+     - ``/opt/airflow/logs`` in the worker.
+     - Lost with the worker Pod unless remote logging is configured.
+   * - Juju audit log
+     - ``/var/log/juju/audit.log`` on the Juju controller.
+     - Controller ``audit-log-max-size`` and ``audit-log-max-backups``.
+
+None of these default stores is durable or tamper resistant. Forward logs to an
+external store for any production deployment.
+
 Querying security logs
 ----------------------
 
@@ -373,6 +470,8 @@ Omit ``--replay --no-tail`` to follow new events as they are emitted. These comm
 verify that events are being produced; they are not a substitute for forwarding the
 logs to a durable, searchable store.
 
+.. _logging-monitoring-recommendations:
+
 Monitoring recommendations
 --------------------------
 
@@ -391,9 +490,203 @@ Consider alerting on:
 SIEM integration
 ----------------
 
-The charm log stream is not automatically a SIEM destination. Operators must configure
-log forwarding and JSON field extraction for their environment. The implementation
+The charm log stream is not automatically a SIEM destination. Forward the security
+events to Loki with the ``logging`` relation (see :ref:`logging-charm-logs`), and
+from there, or from the Juju controller, to your SIEM. Configure JSON field
+extraction for the ``owasp_event`` object in your environment. The implementation
 repository contains experimental `Sigma <https://sigmahq.io/>`_ rules; validate and
 tune converted rules for the target SIEM before enabling alerts. See the `Sigma
 consumer guide
 <https://github.com/canonical/airflow-core-operators/tree/track/3.1/docs/security/sigma>`_.
+
+.. _logging-cos:
+
+.. _logging-charm-logs:
+
+Forwarding security events to COS
+---------------------------------
+
+To deploy the OpenTelemetry Collector and connect Charmed Airflow to the
+Canonical Observability Stack (COS), follow :doc:`/how-to/integrate/cos`. For
+security monitoring, note the following:
+
+* Charm logs, including the ``owasp_event`` security events, travel over the
+  ``logging`` relation (``loki_push_api``), not over ``send-otlp``. Integrate
+  ``airflow-coordinator-k8s:logging`` with the collector, or the security events
+  stay only in the Juju log stream with its limited retention.
+* The coordinator shares the Loki endpoint with the API server, scheduler, DAG
+  processor, and triggerer over the ``airflow-coordinator`` relation, so they
+  forward their security events without a relation of their own. The Provider
+  Configurator is not related to the coordinator that way, so integrate
+  ``airflow-provider-configurator-k8s:logging`` as well. Earlier releases
+  published as ``airflow-provider-configurator`` have no ``logging`` endpoint.
+* Security events carry the label ``job="charm-logs"`` and the ``juju_*``
+  topology labels. Select them in Loki with:
+
+  .. code-block:: text
+
+     {job="charm-logs"} |= "owasp_event"
+
+* Traffic between the Airflow charms and an OpenTelemetry Collector in the same
+  model uses plain HTTP. Restrict it with network policies, and enable TLS
+  between the collector and COS.
+* Removing the ``logging`` relation stops the forwarding; the events are still
+  written to the Juju log stream.
+
+.. _logging-audit-trails:
+
+Audit trails
+------------
+
+The following mechanisms act as primary security controls. Keep them enabled
+and forward their output to durable storage.
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 40 30
+
+   * - Audit trail
+     - What it records
+     - How to keep it enabled
+   * - Juju audit log
+     - Every Juju API call that changes the model: ``juju config``,
+       ``juju integrate``, ``juju add-secret``, ``juju refresh``, and so on, with
+       the Juju user who made it.
+     - Controller configuration ``auditing-enabled=true`` (the default). Do not
+       exclude methods with ``audit-log-exclude-methods`` unless needed.
+   * - Charm security events (``owasp_event``)
+     - Security-relevant configuration and credential changes, denylist
+       rejections, and service lifecycle (this page).
+     - Always emitted at ``WARNING``. Keep the Juju ``logging-config`` for the
+       Airflow units at ``WARNING`` or lower.
+   * - Airflow audit log
+     - User actions in the UI and REST API.
+     - Always enabled by Airflow. There is no charm option to disable it.
+   * - Identity Platform logs
+     - Authentication attempts and outcomes.
+     - See the `Canonical Identity Platform`_ documentation.
+   * - Git history of DAG and provider configuration repositories
+     - Who changed which DAG or provider setting, and when.
+     - Enable branch protection and signed commits on the repositories.
+   * - Kubernetes audit log
+     - Changes to Pods, Secrets, and RBAC objects in the cluster.
+     - Configure through your Kubernetes distribution.
+
+Correlate a charm ``authz_admin`` event with the Juju audit log, using its
+timestamp and ``data.actor_attribution``, to identify the person who made the
+change.
+
+.. _logging-alerts:
+
+Setting up alerts
+-----------------
+
+When the coordinator is integrated over ``send-otlp`` with COS, these alert
+rules are installed automatically:
+
+* **Loki** ``HighErrorLogRate``: more than five error-level log lines in five
+  minutes from an Airflow core unit.
+* **Prometheus**: scheduler, DAG processor, and triggerer heartbeat loss; DAG
+  schedule delay; starving pool tasks; DAG run failures.
+
+To add a security alert, add a rule to your Loki instance or rule repository
+(for example with the ``cos-configuration-k8s`` charm). The following LogQL rule
+fires on denied requests to the API server, assuming the Airflow service log is
+forwarded over ``send-otlp``:
+
+.. code-block:: yaml
+
+   groups:
+     - name: AirflowSecurityAlerts
+       rules:
+         - alert: AirflowApiDeniedRequests
+           expr: >-
+             sum by (juju_model, juju_unit) (
+               count_over_time({juju_charm="airflow-api-server-k8s"} |~ `" (401|403) ` [5m])
+             ) > 20
+           for: 5m
+           labels:
+             severity: warning
+           annotations:
+             summary: "Many denied requests on {{ $labels.juju_unit }}."
+
+Alert on security events in the same way once charm logs are forwarded through
+the ``logging`` relation (see :ref:`logging-charm-logs`), for example:
+
+.. code-block:: text
+
+   {job="charm-logs"} |= "owasp_event"
+     |~ "authz_admin|input_validation_discrete_fail|sys_crash"
+
+See :ref:`the monitoring recommendations <logging-monitoring-recommendations>` above
+for which events to alert on.
+
+.. _logging-opt-out:
+
+Opting out of log streams
+-------------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 30 45 25
+
+   * - Stream
+     - How to opt out
+     - Security impact
+   * - Airflow logs, metrics, and traces to COS
+     - ``juju remove-relation airflow-coordinator-k8s:send-otlp <otlp-app>``.
+       The core charms remove their Pebble log targets and disable OpenTelemetry.
+     - Loss of central visibility and alerting.
+   * - Grafana dashboards
+     - ``juju remove-relation airflow-coordinator-k8s:grafana-dashboards <grafana-app>``.
+     - None on its own.
+   * - Charm logs and security events to Loki
+     - ``juju remove-relation airflow-coordinator-k8s:logging <collector-app>``
+       (and the same for ``airflow-provider-configurator-k8s``). The core charms
+       stop forwarding when the coordinator no longer shares the endpoint.
+     - Security events remain only in the Juju log stream, with its limited
+       retention.
+   * - Charm debug logs
+     - Raise the level, for example
+       ``juju model-config logging-config="<root>=INFO;unit=WARNING"``.
+     - Do **not** set the level above ``WARNING`` for the Airflow units, or the
+       ``owasp_event`` security events are dropped.
+   * - Airflow service log verbosity
+     - Set ``[logging] logging_level`` through the Provider Configurator.
+     - Levels above ``INFO`` hide the API server access log (denied requests).
+
+The Airflow audit log and the Juju audit log are primary security controls;
+disabling them is not recommended.
+
+.. _logging-masking:
+
+Masking sensitive data
+----------------------
+
+* **Charm logs and security events** identify settings and secrets by name or
+  ID only. Secret values, keys, and tokens are never logged. Provider
+  configuration events log option names, not values.
+* **Airflow** masks, in task logs and in the UI, all connection passwords, all
+  values of variables and connection extras whose names contain a sensitive
+  keyword (``access_token``, ``api_key``, ``apikey``, ``authorization``,
+  ``passphrase``, ``passwd``, ``password``, ``private_key``, ``secret``, or
+  ``token``). This is controlled by ``[core] hide_sensitive_var_conn_fields``,
+  which is ``True`` by default and cannot be disabled through the Provider
+  Configurator.
+* **Custom values** can be masked from DAG code before they are logged:
+
+  .. code-block:: python
+
+     from airflow.sdk.log import mask_secret
+
+     mask_secret(api_response["session_token"])
+
+* **Personal data.** The Airflow audit log and the Identity Platform logs record
+  user names and, for OIDC users, email addresses. Restrict access to those logs
+  and apply the retention period required by your data protection policy. Ask DAG
+  authors not to log personal data from processed datasets.
+
+Secrets passed to tasks through environment variables, XComs, or other
+side channels are not masked automatically. See the `Airflow masking
+documentation
+<https://airflow.apache.org/docs/apache-airflow/stable/security/secrets/mask-sensitive-values.html>`_.
